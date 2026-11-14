@@ -3,9 +3,16 @@
 from collections.abc import Generator
 
 from sqlalchemy import create_engine
+from sqlalchemy.dialects.postgresql import INET
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
+
+
+@compiles(INET, "sqlite")
+def _compile_inet_sqlite(type_, compiler, **kw):
+    return "VARCHAR(45)"
 
 
 def _get_engine():

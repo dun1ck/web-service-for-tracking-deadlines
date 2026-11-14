@@ -165,6 +165,10 @@ def approve_member(
                 new_values={"subgroup": subgroup.subgroup_number, "roster_number": roster})
     db.commit()
     db.refresh(member)
+
+    from app.services.tasks import sync_tasks_for_new_student
+    sync_tasks_for_new_student(db, member)
+
     return _member_out(member, _subgroup_numbers(db, starosta.group_id))
 
 
