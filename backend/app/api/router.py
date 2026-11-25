@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.routes import auth, groups, subjects, tasks
+from app.api.routes import announcements, auth, dashboard, groups, notifications, subjects, tasks
 from app.core.config import settings
 from app.models import Base
 
@@ -11,6 +11,9 @@ api_router.include_router(auth.router)
 api_router.include_router(groups.router)
 api_router.include_router(subjects.router)
 api_router.include_router(tasks.router)
+api_router.include_router(announcements.router)
+api_router.include_router(notifications.router)
+api_router.include_router(dashboard.router)
 
 
 @api_router.get("/health", tags=["Система и Мониторинг"], summary="Проверка состояния сервиса (Healthcheck)")

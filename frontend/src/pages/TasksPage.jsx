@@ -1,0 +1,445 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { api } from '../api';
+import { useAuth } from '../context/AuthContext';
+
+const STATUS_LABELS = {
+  NOT_STARTED: 'Не начато',
+  IN_PROGRESS: 'В работе',
+  SUBMITTED: 'Сдано на проверку',
+  VERIFIED: 'Зачтено',
+  REJECTED: 'На доработку',
+  EXPIRED: 'Просрочено',
+};
+
+export function TasksListPage() {
+  const { user } = useAuth();
+  const isStarosta = user?.role === 'STAROSTA';
+  const [searchParams] = useSearchParams();
+  const initialSubject = searchParams.get('subject') || '';
+
+  const [tasks, setTasks] = useState([]);
+  const [subjects, setSubjects] = useState([]);
+  const [filterSubject, setFilterSubject] = useState(initialSubject);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  // Форма нового задания
+  const [subjectId, setSubjectId] = useState(initialSubject);
+  const [title, setTitle] = useState('');
+  const [workType, setWorkType] = useState('LAB');
+  const [deadline, setDeadline] = useState('');
+  const [variantsCount, setVariantsCount] = useState(10);
+  const [distMode, setDistMode] = useState('BY_ROSTER');
+
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [tList, sList] = await Promise.all([
+        api.getTasks(filterSubject || undefined),
+        api.getSubjects(),
+      ]);
+      setTasks(tList);
+      setSubjects(sList);
+      if (!subjectId && sList.length > 0) setSubjectId(sList[0].id);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [filterSubject, subjectId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await api.createTask({
+        subject_id: subjectId,
+        title,
+        work_type: workType,
+        common_deadline: new Date(deadline).toISOString(),
+        variants_count: Number(variantsCount),
+        variant_distribution_mode: distMode,
+        auto_distribute_variants: true,
+      });
+      setTitle('');
+      setDeadline('');
+      await loadData();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <section className="card">
+      <div className="section-head">
+        <div>
+          <h2>Все задания семестра</h2>
+          <p className="muted">Каскадный приоритет дедлайнов и двухэтапная сдача работ.</p>
+        </div>
+        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
+          <option value="">Все дисциплины</option>
+          {subjects.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.short_name} — {s.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {error && <div className="alert error">{error}</div>}
+
+      {isStarosta && subjects.length > 0 && (
+        <form onSubmit={handleCreate} className="create-box">
+          <h3>Создать задание</h3>
+          <div className="grid-2">
+            <select required value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.short_name} — {s.name}
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Название (например: Лабораторная №3)"
+            />
+            <input
+              type="datetime-local"
+              required
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+            />
+            <div className="inline-controls">
+              <select value={workType} onChange={(e) => setWorkType(e.target.value)}>
+                <option value="LAB">Лабораторная</option>
+                <option value="PRACTICE">Практическая</option>
+                <option value="COURSEWORK">Курсовая</option>
+                <option value="TEST">Тест</option>
+              </select>
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={variantsCount}
+                onChange={(e) => setVariantsCount(e.target.value)}
+                title="Количество вариантов"
+                style={{ width: '80px' }}
+              />
+              <select value={distMode} onChange={(e) => setDistMode(e.target.value)}>
+                <option value="BY_ROSTER">По списку</option>
+                <option value="RANDOM">Случайно</option>
+                <option value="MANUAL">Вручную</option>
+              </select>
+              <button type="submit" className="btn primary">
+                Добавить
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {loading ? (
+        <p className="muted">Загрузка заданий...</p>
+      ) : tasks.length === 0 ? (
+        <p className="muted">Заданий пока нет.</p>
+      ) : (
+        <div className="list-stack">
+          {tasks.map((task) => {
+            const dl = task.effective_deadline || task.common_deadline;
+            const st = task.my_task;
+            return (
+              <Link key={task.id} to={`/tasks/${task.id}`} className="task-row-card">
+                <div className="task-row-main">
+                  <div className="task-row-title">
+                    <span className="pill">{task.subject_short_name}</span>
+                    <strong>{task.title}</strong>
+                  </div>
+                  <div className="task-row-meta">
+                    <span>Дедлайн: {new Date(dl).toLocaleString('ru-RU')}</span>
+                    {st && <span>• Вариант №{st.variant_number ?? '—'}</span>}
+                    {st?.score != null && <span>• Оценка: {st.score}</span>}
+                  </div>
+                </div>
+                <div className="task-row-badges">
+                  {task.urgency_level && (
+                    <span className={`badge urgency-${task.urgency_level.toLowerCase()}`}>
+                      {task.urgency_level}
+                    </span>
+                  )}
+                  {st && (
+                    <span className={`badge status-${st.status.toLowerCase()}`}>
+                      {STATUS_LABELS[st.status] || st.status}
+                    </span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function TaskDetailPage() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const isStarosta = user?.role === 'STAROSTA';
+
+  const [task, setTask] = useState(null);
+  const [submissionUrl, setSubmissionUrl] = useState('');
+  const [scores, setScores] = useState({});
+  const [comments, setComments] = useState({});
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const loadDetail = useCallback(async () => {
+    try {
+      const data = await api.getTaskDetail(id);
+      setTask(data);
+      if (data.my_task?.submission_url) {
+        setSubmissionUrl(data.my_task.submission_url);
+      }
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadDetail();
+  }, [loadDetail]);
+
+  const handleStageChange = async (newStatus) => {
+    setMessage('');
+    setError('');
+    try {
+      await api.updateMyStatus(id, newStatus);
+      setMessage('Этап выполнения обновлён');
+      await loadDetail();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleSubmitWork = async (e) => {
+    e.preventDefault();
+    setMessage('');
+    setError('');
+    try {
+      await api.submitTask(id, submissionUrl);
+      setMessage('Этап 1 выполнен: работа отправлена на проверку старосте!');
+      await loadDetail();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleVerify = async (studentId, decision) => {
+    setMessage('');
+    setError('');
+    try {
+      const scoreVal = scores[studentId];
+      await api.verifyStudentTask(id, studentId, {
+        status: decision,
+        score: scoreVal !== undefined && scoreVal !== '' ? Number(scoreVal) : null,
+        verification_comment: comments[studentId] || null,
+      });
+      setMessage(
+        decision === 'VERIFIED'
+          ? 'Этап 2 выполнен: статус «Зачтено» подтверждён!'
+          : 'Работа возвращена студенту на доработку',
+      );
+      await loadDetail();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  if (error && !task) return <section className="card alert error">{error}</section>;
+  if (!task) return <section className="card">Загрузка карточки задания...</section>;
+
+  const my = task.my_task;
+
+  return (
+    <div className="dashboard-stack">
+      <section className="card">
+        <div className="section-head">
+          <div>
+            <div className="ann-badges">
+              <span className="pill">{task.subject_short_name}</span>
+              <span className="badge">{task.work_type}</span>
+              {task.urgency_level && (
+                <span className={`badge urgency-${task.urgency_level.toLowerCase()}`}>
+                  {task.urgency_level}
+                </span>
+              )}
+            </div>
+            <h2>{task.title}</h2>
+          </div>
+          <Link to="/tasks" className="btn secondary">
+            ← К списку заданий
+          </Link>
+        </div>
+
+        {task.description && <p>{task.description}</p>}
+        <p className="muted">
+          Действующий дедлайн:{' '}
+          <strong>{new Date(task.effective_deadline || task.common_deadline).toLocaleString('ru-RU')}</strong>{' '}
+          • Вариантов: {task.variants_count} ({task.variant_distribution_mode})
+          {task.max_score != null && ` • Макс. балл: ${task.max_score}`}
+        </p>
+
+        {error && <div className="alert error">{error}</div>}
+        {message && <div className="alert success">{message}</div>}
+
+        {my && (
+          <div className="create-box">
+            <h3>Двухэтапная сдача работы</h3>
+            <p>
+              Ваш вариант: <strong>№{my.variant_number ?? '—'}</strong> • Текущий статус:{' '}
+              <span className={`badge status-${my.status.toLowerCase()}`}>
+                {STATUS_LABELS[my.status] || my.status}
+              </span>
+              {my.score != null && (
+                <>
+                  {' '}
+                  • Оценка: <strong>{my.score}</strong>
+                </>
+              )}
+            </p>
+            {my.verification_comment && (
+              <div className="alert info">Комментарий старосты: {my.verification_comment}</div>
+            )}
+
+            {my.status !== 'VERIFIED' && (
+              <>
+                <div className="inline-controls" style={{ marginBottom: '0.75rem' }}>
+                  <button
+                    type="button"
+                    className="btn small secondary"
+                    onClick={() => handleStageChange('IN_PROGRESS')}
+                  >
+                    Взять в работу
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small secondary"
+                    onClick={() => handleStageChange('NOT_STARTED')}
+                  >
+                    Сбросить в «Не начато»
+                  </button>
+                </div>
+                <form onSubmit={handleSubmitWork} className="inline-controls">
+                  <input
+                    required
+                    value={submissionUrl}
+                    onChange={(e) => setSubmissionUrl(e.target.value)}
+                    placeholder="Ссылка на репозиторий / отчёт (GitHub, Google Drive)"
+                    style={{ flex: 1, minWidth: '240px' }}
+                  />
+                  <button type="submit" className="btn primary">
+                    Отправить на проверку
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {isStarosta && task.student_tasks && (
+        <section className="card">
+          <h3>Верификация сдачи работ студентами группы («Зачтено»)</h3>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>№</th>
+                  <th>Студент</th>
+                  <th>Вар.</th>
+                  <th>Статус</th>
+                  <th>Ссылка на работу</th>
+                  <th>Оценка / Комментарий</th>
+                  <th>Действие</th>
+                </tr>
+              </thead>
+              <tbody>
+                {task.student_tasks.map((st) => (
+                  <tr key={st.id}>
+                    <td>{st.roster_number ?? '—'}</td>
+                    <td>{st.student_full_name}</td>
+                    <td>№{st.variant_number ?? '—'}</td>
+                    <td>
+                      <span className={`badge status-${st.status.toLowerCase()}`}>
+                        {STATUS_LABELS[st.status] || st.status}
+                      </span>
+                    </td>
+                    <td>
+                      {st.submission_url ? (
+                        <a href={st.submission_url} target="_blank" rel="noreferrer">
+                          Открыть работу
+                        </a>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      <div className="inline-controls">
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          max={task.max_score || 10}
+                          placeholder={st.score != null ? String(st.score) : 'Балл'}
+                          value={scores[st.student_id] ?? ''}
+                          onChange={(e) =>
+                            setScores((prev) => ({ ...prev, [st.student_id]: e.target.value }))
+                          }
+                          style={{ width: '72px' }}
+                        />
+                        <input
+                          placeholder={st.verification_comment || 'Комментарий'}
+                          value={comments[st.student_id] ?? ''}
+                          onChange={(e) =>
+                            setComments((prev) => ({ ...prev, [st.student_id]: e.target.value }))
+                          }
+                        />
+                      </div>
+                    </td>
+                    <td>
+                      <div className="inline-controls">
+                        <button
+                          type="button"
+                          className="btn small success"
+                          onClick={() => handleVerify(st.student_id, 'VERIFIED')}
+                        >
+                          Зачтено
+                        </button>
+                        <button
+                          type="button"
+                          className="btn small danger"
+                          onClick={() => handleVerify(st.student_id, 'REJECTED')}
+                        >
+                          Доработать
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

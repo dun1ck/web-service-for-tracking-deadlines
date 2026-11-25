@@ -1,3 +1,3 @@
-from app.api.routes import auth, groups, subjects, tasks
+from app.api.routes import announcements, auth, dashboard, groups, notifications, subjects, tasks
 
-__all__ = ["auth", "groups", "subjects", "tasks"]
+__all__ = ["announcements", "auth", "dashboard", "groups", "notifications", "subjects", "tasks"]

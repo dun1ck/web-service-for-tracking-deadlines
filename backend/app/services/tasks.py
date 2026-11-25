@@ -21,6 +21,7 @@ from app.schemas.tasks import (
     DISTRIBUTION_MODES,
     TASK_STATUSES,
     WORK_TYPES,
+    PendingVerificationItem,
     StudentTaskOut,
     SubgroupDeadlineOut,
     TaskCreate,
@@ -29,6 +30,7 @@ from app.schemas.tasks import (
     TaskUpdate,
 )
 from app.services.audit import write_audit
+from app.services.notifications import create_notification
 
 
 def _error(status_code: int, code: str, message: str) -> HTTPException:
@@ -832,7 +834,8 @@ def submit_student_task(
     student: User,
     submission_url: str,
 ) -> StudentTask:
-    """Студент отправляет работу на проверку (статус SUBMITTED)."""
+    """Студент отправляет работу на проверку (Этап 1: статус SUBMITTED)."""
+    task = get_task_or_404(db, task_id, student.group_id)
     st = db.scalar(
         select(StudentTask).where(
             StudentTask.task_id == task_id,
@@ -846,6 +849,27 @@ def submit_student_task(
     st.submitted_at = utcnow()
     st.status = "SUBMITTED"
     st.updated_at = utcnow()
+
+    # Уведомляем старосту группы о сдаче работы на верификацию
+    starostas = list(
+        db.scalars(
+            select(User).where(
+                User.group_id == student.group_id,
+                User.role == "STAROSTA",
+                User.membership_status == "ACTIVE",
+            )
+        ).all()
+    )
+    for starosta in starostas:
+        if starosta.id != student.id:
+            create_notification(
+                db,
+                recipient_id=starosta.id,
+                notification_type="TASK_SUBMITTED",
+                title=f"Работа на проверку: {task.title}",
+                body=f"Студент {student.full_name} отправил работу на верификацию.",
+                related_task_id=task.id,
+            )
 
     write_audit(
         db,
@@ -861,6 +885,74 @@ def submit_student_task(
     return st
 
 
+def update_student_progress_status(
+    db: Session,
+    task_id: uuid.UUID,
+    student: User,
+    status_value: str,
+) -> StudentTask:
+    """Студент меняет этап работы до верификации: NOT_STARTED <-> IN_PROGRESS (или отзывает SUBMITTED)."""
+    if status_value not in ("NOT_STARTED", "IN_PROGRESS"):
+        raise _error(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "INVALID_STAGE_STATUS",
+            "Студент может установить только NOT_STARTED или IN_PROGRESS",
+        )
+    get_task_or_404(db, task_id, student.group_id)
+    st = db.scalar(
+        select(StudentTask).where(
+            StudentTask.task_id == task_id,
+            StudentTask.student_id == student.id,
+        )
+    )
+    if st is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "TASK_NOT_FOUND", "Задание не найдено")
+    if st.status == "VERIFIED":
+        raise _error(
+            status.HTTP_400_BAD_REQUEST,
+            "ALREADY_VERIFIED",
+            "Работа уже зачтена старостой — статус нельзя изменить",
+        )
+
+    st.status = status_value
+    st.updated_at = utcnow()
+    db.commit()
+    db.refresh(st)
+    return st
+
+
+def list_pending_verifications(db: Session, starosta: User) -> list[PendingVerificationItem]:
+    """Список всех работ группы со статусом SUBMITTED, ожидающих верификации старостой («Зачтено»)."""
+    rows = db.execute(
+        select(StudentTask, Task, Subject, User)
+        .join(Task, StudentTask.task_id == Task.id)
+        .join(Subject, Task.subject_id == Subject.id)
+        .join(User, StudentTask.student_id == User.id)
+        .where(
+            Subject.group_id == starosta.group_id,
+            StudentTask.status == "SUBMITTED",
+        )
+        .order_by(StudentTask.submitted_at.asc())
+    ).all()
+
+    return [
+        PendingVerificationItem(
+            student_task_id=st.id,
+            task_id=task.id,
+            task_title=task.title,
+            subject_short_name=subj.short_name,
+            student_id=user.id,
+            student_full_name=user.full_name,
+            roster_number=user.roster_number,
+            variant_number=st.variant_number,
+            submission_url=st.submission_url,
+            submitted_at=as_aware(st.submitted_at) if st.submitted_at else None,
+            max_score=task.max_score,
+        )
+        for st, task, subj, user in rows
+    ]
+
+
 def verify_student_task(
     db: Session,
     task_id: uuid.UUID,
@@ -870,7 +962,7 @@ def verify_student_task(
     score: Decimal | None = None,
     comment: str | None = None,
 ) -> StudentTask:
-    """Староста подтверждает (VERIFIED) или отклоняет (REJECTED) сданную работу."""
+    """Этап 2: Староста подтверждает («Зачтено» = VERIFIED) или отклоняет (REJECTED) работу."""
     if status_value not in ("VERIFIED", "REJECTED"):
         raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "INVALID_STATUS", "Статус должен быть VERIFIED или REJECTED")
 
@@ -897,6 +989,28 @@ def verify_student_task(
     st.verified_by = starosta.id
     st.verified_at = utcnow()
     st.updated_at = utcnow()
+
+    if status_value == "VERIFIED":
+        score_text = f" (оценка: {score})" if score is not None else ""
+        create_notification(
+            db,
+            recipient_id=student_id,
+            notification_type="TASK_VERIFIED",
+            title=f"Зачтено: {task.title}",
+            body=f"Староста подтвердил выполнение работы{score_text}."
+            + (f" Комментарий: {st.verification_comment}" if st.verification_comment else ""),
+            related_task_id=task.id,
+        )
+    else:
+        create_notification(
+            db,
+            recipient_id=student_id,
+            notification_type="TASK_REJECTED",
+            title=f"На доработку: {task.title}",
+            body="Староста вернул работу на доработку."
+            + (f" Причина: {st.verification_comment}" if st.verification_comment else ""),
+            related_task_id=task.id,
+        )
 
     write_audit(
         db,

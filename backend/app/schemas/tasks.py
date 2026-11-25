@@ -134,6 +134,24 @@ class StudentSubmitRequest(BaseModel):
     submission_url: str = Field(..., min_length=3, max_length=500, description="Ссылка на выполненную работу (GitHub, Google Drive и т.д.)")
 
 
+class StudentStatusUpdate(BaseModel):
+    status: str = Field(..., description="Этап работы: NOT_STARTED или IN_PROGRESS")
+
+
+class PendingVerificationItem(BaseModel):
+    student_task_id: uuid.UUID
+    task_id: uuid.UUID
+    task_title: str
+    subject_short_name: str
+    student_id: uuid.UUID
+    student_full_name: str
+    roster_number: int | None = None
+    variant_number: int | None = None
+    submission_url: str | None = None
+    submitted_at: datetime | None = None
+    max_score: Decimal | None = None
+
+
 class StarostaVerifyRequest(BaseModel):
     status: str = Field(..., description="VERIFIED или REJECTED")
     score: Decimal | None = Field(default=None, ge=0, le=100, description="Оценка (до max_score)")

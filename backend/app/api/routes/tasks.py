@@ -15,11 +15,13 @@ from app.api.deps import get_active_member, require_starosta
 from app.core.database import get_db
 from app.models import User
 from app.schemas.tasks import (
+    PendingVerificationItem,
     PersonalDeadlineSet,
     ReassignVariantRequest,
     RedistributeVariantsRequest,
     StarostaVerifyRequest,
     StudentNotesUpdate,
+    StudentStatusUpdate,
     StudentSubmitRequest,
     SubgroupDeadlineOut,
     SubgroupDeadlineSet,
@@ -34,6 +36,7 @@ from app.services.tasks import (
     distribute_variants_for_task,
     get_task_detail,
     get_task_or_404,
+    list_pending_verifications,
     list_tasks,
     reassign_student_variant,
     remove_personal_deadline,
@@ -42,6 +45,7 @@ from app.services.tasks import (
     set_subgroup_deadline,
     submit_student_task,
     update_student_notes,
+    update_student_progress_status,
     update_task,
     verify_student_task,
 )
@@ -88,6 +92,18 @@ def get_tasks_list(
         work_type=work_type,
         is_archived=is_archived,
     )
+
+
+@router.get(
+    "/pending-verification",
+    response_model=list[PendingVerificationItem],
+    summary="Очередь работ, ожидающих подтверждения («Зачтено») старостой",
+)
+def get_pending_verifications_endpoint(
+    starosta: User = Depends(require_starosta),
+    db: Session = Depends(get_db),
+) -> list[PendingVerificationItem]:
+    return list_pending_verifications(db, starosta)
 
 
 @router.get(
@@ -231,6 +247,20 @@ def update_my_notes_endpoint(
         "student_reminder_at": st.student_reminder_at.isoformat() if st.student_reminder_at else None,
         "student_personal_note": st.student_personal_note,
     }
+
+
+@router.patch(
+    "/{task_id}/my-status",
+    summary="Сменить этап выполнения до сдачи (NOT_STARTED / IN_PROGRESS)",
+)
+def update_my_status_endpoint(
+    task_id: uuid.UUID,
+    payload: StudentStatusUpdate,
+    user: User = Depends(get_active_member),
+    db: Session = Depends(get_db),
+) -> dict:
+    st = update_student_progress_status(db, task_id, user, payload.status)
+    return {"message": "Статус обновлён", "status": st.status}
 
 
 @router.post(

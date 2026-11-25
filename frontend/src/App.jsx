@@ -1,156 +1,183 @@
-import { NavLink, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import NotificationBell from './components/NotificationBell';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import AnnouncementsPage from './pages/AnnouncementsPage';
+import { LoginPage, RegisterPage } from './pages/AuthPages';
+import DashboardPage from './pages/DashboardPage';
+import SubjectsPage from './pages/SubjectsPage';
+import { TaskDetailPage, TasksListPage } from './pages/TasksPage';
+import VerificationPage from './pages/VerificationPage';
 
-function DashboardPage() {
+function ProfilePage() {
+  const { user, logout } = useAuth();
+  if (!user) return null;
   return (
     <section className="card">
-      <h2>Главный экран (Дашборд)</h2>
-      <p>
-        Точка отсчёта для правила навигации <strong>2–3 клика</strong> (п. 4.3.1, 4.6.1 ТЗ).
-        Содержит сводку «Ближайшие дедлайны на 7 дней», «Горящие дедлайны» (&lt; 24 ч),
-        круговой индикатор прогресса и закреплённые объявления старосты.
-      </p>
-      <div className="grid">
-        <div className="stat-box urgent">Горящие дедлайны (&lt; 24 ч): 1</div>
-        <div className="stat-box warning">Ближайшие 7 дней: 3</div>
-        <div className="stat-box success">Зачтено старостой: 12 / 16</div>
+      <h2>Личный кабинет</h2>
+      <div className="list-stack">
+        <div>
+          <strong>ФИО:</strong> {user.full_name}
+        </div>
+        <div>
+          <strong>E-mail:</strong> {user.email}
+        </div>
+        <div>
+          <strong>Роль:</strong> {user.role === 'STAROSTA' ? 'Староста группы' : 'Студент'}
+        </div>
+        <div>
+          <strong>Статус участия:</strong> {user.membership_status}
+        </div>
+        {user.roster_number && (
+          <div>
+            <strong>Номер в списке группы:</strong> №{user.roster_number}
+          </div>
+        )}
+        <div>
+          <strong>Согласие на обработку ПДн (Закон РБ № 99-З):</strong>{' '}
+          {user.pdn_consent_given ? 'Предоставлено' : 'Нет'}
+        </div>
+      </div>
+      <div style={{ marginTop: '1.2rem' }}>
+        <button type="button" className="btn danger" onClick={logout}>
+          Выйти из аккаунта
+        </button>
       </div>
     </section>
   );
 }
 
-function SectionPage({ title, clause, description }) {
-  const params = useParams();
-  return (
-    <section className="card">
-      <h2>{title}</h2>
-      <p className="badge">Пункт ТЗ: {clause}</p>
-      <p>{description}</p>
-      {params.id && <p>Выбранный идентификатор: <code>{params.id}</code></p>}
-      {params.inviteCode && <p>Инвайт-код учебной группы: <code>{params.inviteCode}</code></p>}
-    </section>
-  );
+function ProtectedRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <section className="card">Проверка авторизации...</section>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.membership_status !== 'ACTIVE') {
+    return (
+      <section className="card">
+        <h2>Ожидание подтверждения старосты</h2>
+        <p className="muted">
+          Ваша заявка в учебную группу находится на рассмотрении (статус: {user.membership_status}).
+          Как только староста подтвердит заявку, откроется доступ к заданиям и объявлениям.
+        </p>
+      </section>
+    );
+  }
+  return children;
 }
 
-export default function App() {
+function AppShell() {
+  const { user, logout } = useAuth();
+
   return (
     <div className="app-layout">
       <header className="top-header">
         <div className="brand">
           <span className="logo-dot" />
-          <strong>ДедлайнТрекер</strong>
+          <strong>Study Pulse</strong>
           <span className="subtitle">Учебная группа</span>
         </div>
-        <nav className="main-nav" aria-label="Основная навигация (1 клик от Дашборда)">
-          <NavLink to="/" end>Дашборд</NavLink>
-          <NavLink to="/calendar">Календарь N(d)</NavLink>
-          <NavLink to="/subjects">Предметы</NavLink>
-          <NavLink to="/tasks">Все задания</NavLink>
-          <NavLink to="/announcements">Объявления</NavLink>
-          <NavLink to="/analytics">Старостат / Аналитика</NavLink>
-          <NavLink to="/profile">Профиль</NavLink>
-        </nav>
+
+        {user && user.membership_status === 'ACTIVE' && (
+          <nav className="main-nav" aria-label="Основная навигация (1 клик от Дашборда)">
+            <NavLink to="/" end>
+              Дашборд
+            </NavLink>
+            <NavLink to="/subjects">Предметы</NavLink>
+            <NavLink to="/tasks">Все задания</NavLink>
+            <NavLink to="/announcements">Объявления</NavLink>
+            {user.role === 'STAROSTA' && <NavLink to="/analytics">Старостат</NavLink>}
+            <NavLink to="/profile">Профиль</NavLink>
+          </nav>
+        )}
+
         <div className="header-actions">
-          <span className="bell" title="Центр внутрисистемных уведомлений (п. 4.10.1 ТЗ)">
-            🔔 <small>3</small>
-          </span>
+          <NotificationBell />
+          {user ? (
+            <div className="user-pill">
+              <span className="user-name">{user.full_name}</span>
+              <button type="button" className="btn small secondary" onClick={logout}>
+                Выход
+              </button>
+            </div>
+          ) : (
+            <NavLink to="/login" className="btn small primary">
+              Войти
+            </NavLink>
+          )}
         </div>
       </header>
 
       <main className="main-content">
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/register/:inviteCode" element={<RegisterPage />} />
           <Route
-            path="/calendar"
+            path="/"
             element={
-              <SectionPage
-                title="Календарь дедлайнов и расчёт нагрузки N(d)"
-                clause="п. 4.6.2, 4.8.1–4.8.3"
-                description="Интерактивный календарь («Месяц», «Неделя», «Список»), маркировка дней высокой нагрузки (N(d) >= 3) и экспорт в .ics."
-              />
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
             }
           />
           <Route
             path="/subjects"
             element={
-              <SectionPage
-                title="Раздел «Предметы (Дисциплины)»"
-                clause="п. 4.6.3"
-                description="Каталог учебных дисциплин семестра с контактами преподавателей, шкалой прогресса и методическими материалами."
-              />
+              <ProtectedRoute>
+                <SubjectsPage />
+              </ProtectedRoute>
             }
           />
           <Route
             path="/tasks"
             element={
-              <SectionPage
-                title="Раздел «Все задания» (Таблица и Канбан-доска)"
-                clause="п. 4.6.4, 4.9.1"
-                description="Перечень всех работ семестра с каскадным приоритетом дедлайнов (Персональный > Подгруппа > Общий) и фильтрацией."
-              />
+              <ProtectedRoute>
+                <TasksListPage />
+              </ProtectedRoute>
             }
           />
           <Route
             path="/tasks/:id"
             element={
-              <SectionPage
-                title="Карточка учебного задания"
-                clause="п. 4.6.5, 4.2.5.2"
-                description="Детальный просмотр задания, закреплённых вариантов («Студент — вариант»), загрузка отчёта и кнопка «Сообщить об ошибке»."
-              />
+              <ProtectedRoute>
+                <TaskDetailPage />
+              </ProtectedRoute>
             }
           />
           <Route
             path="/announcements"
             element={
-              <SectionPage
-                title="Раздел «Объявления старосты» (Announcement)"
-                clause="п. 4.5.8, 4.6.8"
-                description="Лента организационных и предметных объявлений старосты с закреплением, отметкой «Прочитано» и архивом."
-              />
+              <ProtectedRoute>
+                <AnnouncementsPage />
+              </ProtectedRoute>
             }
           />
           <Route
             path="/analytics"
             element={
-              <SectionPage
-                title="Раздел «Старостат / Аналитика группы»"
-                clause="п. 4.5.6–4.5.9, 4.6.7, 4.13"
-                description="Матрица успеваемости группы, подтверждение статуса «Зачтено» старостой и выгрузка отчётов в XLSX/PDF."
-              />
+              <ProtectedRoute>
+                <VerificationPage />
+              </ProtectedRoute>
             }
           />
           <Route
             path="/profile"
             element={
-              <SectionPage
-                title="Личный кабинет студента"
-                clause="п. 4.6.6, 4.10.3"
-                description="Персональная статистика, текущие задолженности, настройки уведомлений и управление согласием на обработку ПДн (Закон РБ № 99-З)."
-              />
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
             }
           />
-          <Route
-            path="/login"
-            element={
-              <SectionPage
-                title="Вход в систему"
-                clause="п. 4.2.1, 4.2.2"
-                description="Авторизация по логину и паролю (JWT) со ступенчатой защитой от перебора (5 ошибок -> CAPTCHA, 10 ошибок -> блокировка на 15 минут)."
-              />
-            }
-          />
-          <Route
-            path="/register/:inviteCode"
-            element={
-              <SectionPage
-                title="Регистрация студента по инвайт-коду группы"
-                clause="п. 4.2.1.1, 4.15.5"
-                description="Самостоятельная регистрация студента по приглашению старосты с обязательным согласием на обработку персональных данных (Закон РБ № 99-З)."
-              />
-            }
-          />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
   );
 }
