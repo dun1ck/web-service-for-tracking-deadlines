@@ -133,4 +133,55 @@ export const api = {
   getNotifications: (limit = 20) => apiRequest(`/notifications?limit=${limit}`),
   markNotificationRead: (id) => apiRequest(`/notifications/${id}/read`, { method: 'POST' }),
   markAllNotificationsRead: () => apiRequest('/notifications/read-all', { method: 'POST' }),
+
+  // Files & Antivirus Storage
+  getFiles: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest(`/files${suffix}`);
+  },
+  uploadFile: async ({ file, subjectId, taskId, asSubmission = false }) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (subjectId) form.append('subject_id', subjectId);
+    if (taskId) form.append('task_id', taskId);
+    form.append('as_submission', String(asSubmission));
+
+    const headers = {};
+    const token = getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const resp = await fetch(`${API_BASE}/files/upload`, {
+      method: 'POST',
+      headers,
+      body: form,
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok) {
+      const detail = data?.detail;
+      const message = typeof detail === 'string' ? detail : detail?.message || 'Ошибка загрузки файла';
+      throw new Error(message);
+    }
+    return data;
+  },
+  downloadFile: async (fileId, filename) => {
+    const headers = {};
+    const token = getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const resp = await fetch(`${API_BASE}/files/${fileId}/download`, { headers });
+    if (!resp.ok) throw new Error('Не удалось скачать файл');
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  deleteFile: (fileId) => apiRequest(`/files/${fileId}`, { method: 'DELETE' }),
 };

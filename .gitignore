@@ -47,3 +47,7 @@ htmlcov/
 
 # Figma scripts
 Макеты_Figma/*.py
+
+# Local file storage uploads
+storage_uploads/
+backend/storage_uploads/

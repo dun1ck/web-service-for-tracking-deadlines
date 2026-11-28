@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     INVITE_CODE_TTL_DAYS: int = 30
 
     # Хранилище файлов S3 / MinIO и политика проверки архивов (п. 4.11.3, 4.11.5 ТЗ)
+    STORAGE_BACKEND: str = "auto"  # "auto" (S3/MinIO, при недоступности — local), "s3", "local"
+    LOCAL_STORAGE_DIR: str = "storage_uploads"
     S3_ENDPOINT_URL: str = "http://localhost:9000"
     S3_ACCESS_KEY: str = "minioadmin"
     S3_SECRET_KEY: str = "minioadmin_secret"

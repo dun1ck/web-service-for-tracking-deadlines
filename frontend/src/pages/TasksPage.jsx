@@ -195,6 +195,8 @@ export function TaskDetailPage() {
   const isStarosta = user?.role === 'STAROSTA';
 
   const [task, setTask] = useState(null);
+  const [files, setFiles] = useState([]);
+  const [uploading, setUploading] = useState(false);
   const [submissionUrl, setSubmissionUrl] = useState('');
   const [scores, setScores] = useState({});
   const [comments, setComments] = useState({});
@@ -203,8 +205,12 @@ export function TaskDetailPage() {
 
   const loadDetail = useCallback(async () => {
     try {
-      const data = await api.getTaskDetail(id);
+      const [data, taskFiles] = await Promise.all([
+        api.getTaskDetail(id),
+        api.getFiles({ task_id: id }),
+      ]);
       setTask(data);
+      setFiles(taskFiles);
       if (data.my_task?.submission_url) {
         setSubmissionUrl(data.my_task.submission_url);
       }
@@ -213,6 +219,44 @@ export function TaskDetailPage() {
       setError(err.message);
     }
   }, [id]);
+
+  const handleUploadFile = async (e, asSubmission) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    setMessage('');
+    setError('');
+    try {
+      const uploaded = await api.uploadFile({ file, taskId: id, asSubmission });
+      setMessage(
+        `Файл «${uploaded.original_filename}» проверен (${uploaded.antivirus_status}) и загружен!`,
+      );
+      await loadDetail();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDownloadFile = async (f) => {
+    try {
+      await api.downloadFile(f.id, f.original_filename);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteFile = async (fileId) => {
+    try {
+      await api.deleteFile(fileId);
+      setMessage('Файл удалён');
+      await loadDetail();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   useEffect(() => {
     loadDetail();
@@ -301,9 +345,112 @@ export function TaskDetailPage() {
         {error && <div className="alert error">{error}</div>}
         {message && <div className="alert success">{message}</div>}
 
+        <div className="create-box">
+          <div className="section-head" style={{ marginBottom: '0.5rem' }}>
+            <h3>Методические материалы и файлы (до 50 МБ, проверка архивов)</h3>
+            {isStarosta && (
+              <label className="btn small secondary" style={{ cursor: 'pointer' }}>
+                {uploading ? 'Проверка...' : '+ Загрузить методичку'}
+                <input
+                  type="file"
+                  hidden
+                  disabled={uploading}
+                  onChange={(e) => handleUploadFile(e, false)}
+                />
+              </label>
+            )}
+          </div>
+          {files.filter((f) => !f.student_task_id).length === 0 ? (
+            <p className="muted">Методических файлов пока нет.</p>
+          ) : (
+            <div className="list-stack">
+              {files
+                .filter((f) => !f.student_task_id)
+                .map((f) => (
+                  <div key={f.id} className="task-row-card">
+                    <div>
+                      <strong>{f.original_filename}</strong>
+                      <div className="task-row-meta">
+                        <span>{(f.size_bytes / 1024).toFixed(1)} КБ</span>
+                        <span>• Антивирус: {f.antivirus_status}</span>
+                        {f.is_archive && (
+                          <span>
+                            • Архив (вложенность: {f.archive_nesting_level}, распаковано:{' '}
+                            {((f.unpacked_size_bytes || 0) / 1024).toFixed(1)} КБ)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="inline-controls">
+                      <button
+                        type="button"
+                        className="btn small secondary"
+                        onClick={() => handleDownloadFile(f)}
+                      >
+                        Скачать
+                      </button>
+                      {isStarosta && (
+                        <button
+                          type="button"
+                          className="btn small danger"
+                          onClick={() => handleDeleteFile(f.id)}
+                        >
+                          Удалить
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+
         {my && (
           <div className="create-box">
-            <h3>Двухэтапная сдача работы</h3>
+            <div className="section-head" style={{ marginBottom: '0.5rem' }}>
+              <h3>Двухэтапная сдача работы</h3>
+              {my.status !== 'VERIFIED' && (
+                <label className="btn small secondary" style={{ cursor: 'pointer' }}>
+                  {uploading ? 'Проверка...' : '📎 Прикрепить файл отчёта'}
+                  <input
+                    type="file"
+                    hidden
+                    disabled={uploading}
+                    onChange={(e) => handleUploadFile(e, true)}
+                  />
+                </label>
+              )}
+            </div>
+            {files.filter((f) => f.student_task_id === my.id).length > 0 && (
+              <div className="list-stack" style={{ marginBottom: '0.75rem' }}>
+                {files
+                  .filter((f) => f.student_task_id === my.id)
+                  .map((f) => (
+                    <div key={f.id} className="task-row-card">
+                      <div>
+                        <strong>{f.original_filename}</strong>{' '}
+                        <span className="badge status-verified">✓ {f.antivirus_status}</span>
+                      </div>
+                      <div className="inline-controls">
+                        <button
+                          type="button"
+                          className="btn small secondary"
+                          onClick={() => handleDownloadFile(f)}
+                        >
+                          Скачать
+                        </button>
+                        <button
+                          type="button"
+                          className="btn small danger"
+                          onClick={() => handleDeleteFile(f.id)}
+                        >
+                          Удалить
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
             <p>
               Ваш вариант: <strong>№{my.variant_number ?? '—'}</strong> • Текущий статус:{' '}
               <span className={`badge status-${my.status.toLowerCase()}`}>
