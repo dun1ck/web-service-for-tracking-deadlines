@@ -69,10 +69,16 @@ export async function apiRequest(path, options = {}) {
 
   if (!resp.ok) {
     const detail = data?.detail;
-    const message =
-      typeof detail === 'string'
-        ? detail
-        : detail?.message || 'Ошибка при обращении к серверу';
+    let message = 'Ошибка при обращении к серверу';
+    if (typeof detail === 'string') {
+      message = detail;
+    } else if (Array.isArray(detail) && detail.length > 0) {
+      message = detail
+        .map((item) => (item?.msg || String(item)).replace(/^Value error,\s*/i, ''))
+        .join('; ');
+    } else if (detail?.message) {
+      message = detail.message;
+    }
     const err = new Error(message);
     err.status = resp.status;
     err.detail = detail;
