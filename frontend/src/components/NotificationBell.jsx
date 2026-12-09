@@ -73,10 +73,11 @@ export default function NotificationBell() {
           setOpen((v) => !v);
           loadFeed();
         }}
-        title="Центр внутрисистемных уведомлений"
+        title="Уведомления"
         aria-label="Уведомления"
       >
         <span className="bell-icon">🔔</span>
+        <span>Уведомления</span>
         {feed.unread_count > 0 && <span className="bell-badge">{feed.unread_count}</span>}
       </button>
 

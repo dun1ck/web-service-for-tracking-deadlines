@@ -3,6 +3,14 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext';
 
+const ASSESSMENT_LABELS = {
+  EXAM: 'Экзамен',
+  CREDIT: 'Зачёт',
+  DIFF_CREDIT: 'Дифзачёт',
+  COURSE_PROJECT: 'Курсовой проект',
+  OTHER: 'Другое',
+};
+
 export default function SubjectsPage() {
   const { user } = useAuth();
   const isStarosta = user?.role === 'STAROSTA';
@@ -115,7 +123,7 @@ export default function SubjectsPage() {
               <div className="ann-badges">
                 <span className="pill">{s.short_name}</span>
                 <span className="badge">Семестр {s.semester}</span>
-                <span className="badge">{s.assessment_type}</span>
+                <span className="badge">{ASSESSMENT_LABELS[s.assessment_type] || s.assessment_type}</span>
               </div>
               <h4>{s.name}</h4>
               {s.teacher_full_name && <p className="muted">Преподаватель: {s.teacher_full_name}</p>}

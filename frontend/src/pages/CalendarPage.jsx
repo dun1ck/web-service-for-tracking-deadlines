@@ -4,6 +4,13 @@ import { api } from '../api';
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
+const URGENCY_LABELS = {
+  CRITICAL: 'Срочно',
+  HIGH: 'Скоро',
+  NORMAL: 'В запасе',
+  LOW: 'Спокойно',
+};
+
 function formatDateISO(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -72,9 +79,9 @@ export default function CalendarPage() {
     <section className="card">
       <div className="section-head">
         <div>
-          <h2>Календарь дедлайнов и нагрузка N(d)</h2>
+          <h2>Календарь дедлайнов</h2>
           <p className="muted">
-            Дни с 3 и более активными дедлайнами (N(d) ≥ 3) подсвечиваются красным как дни высокой нагрузки.
+            Дни, на которые выпадает три и более заданий, подсвечиваются красным как перегруженные.
           </p>
         </div>
         <div className="inline-controls">
@@ -132,7 +139,7 @@ export default function CalendarPage() {
         </div>
         {calData && (
           <span className={`badge ${calData.high_load_days_count > 0 ? 'urgent' : ''}`}>
-            Дней высокой нагрузки (N(d) ≥ 3): {calData.high_load_days_count}
+            Перегруженных дней: {calData.high_load_days_count}
           </span>
         )}
       </div>
@@ -188,8 +195,8 @@ export default function CalendarPage() {
               <div className="section-head" style={{ marginBottom: '0.5rem' }}>
                 <strong>{new Date(d.day).toLocaleDateString('ru-RU')}</strong>
                 <span className={`badge ${d.is_high_load ? 'urgent' : ''}`}>
-                  Нагрузка N(d) = {d.load_count}
-                  {d.is_high_load ? ' (Высокая!)' : ''}
+                  Заданий в этот день: {d.load_count}
+                  {d.is_high_load ? ' · Высокая нагрузка' : ''}
                 </span>
               </div>
               <div className="list-stack">
@@ -200,7 +207,7 @@ export default function CalendarPage() {
                       <strong>{ev.title}</strong>
                     </div>
                     <span className={`badge urgency-${ev.urgency_level.toLowerCase()}`}>
-                      {ev.urgency_level}
+                      {URGENCY_LABELS[ev.urgency_level] || ev.urgency_level}
                     </span>
                   </Link>
                 ))}

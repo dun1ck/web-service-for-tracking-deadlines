@@ -13,9 +13,16 @@ const STATUS_LABELS = {
 };
 
 const SOURCE_LABELS = {
-  PERSONAL: 'Персональный',
+  PERSONAL: 'Персональный срок',
   SUBGROUP: 'Подгруппа',
-  COMMON: 'Общий',
+  COMMON: 'Общий срок',
+};
+
+const URGENCY_LABELS = {
+  CRITICAL: 'Срочно',
+  HIGH: 'Скоро',
+  NORMAL: 'В запасе',
+  LOW: 'Спокойно',
 };
 
 export default function DashboardPage() {
@@ -65,10 +72,8 @@ export default function DashboardPage() {
       <section className="card">
         <div className="section-head">
           <div>
-            <h2>Главный дашборд</h2>
-            <p className="muted">
-              Навигация к любому заданию, объявлению или верификации в 1–2 клика.
-            </p>
+            <h2>Обзор дедлайнов</h2>
+            <p className="muted">Ближайшие сроки сдачи, прогресс и важные сообщения группы.</p>
           </div>
           <div className="quick-actions">
             <Link to="/tasks" className="btn secondary">
@@ -154,7 +159,7 @@ export default function DashboardPage() {
                     <div className="task-row-badges">
                       {task.urgency_level && (
                         <span className={`badge urgency-${task.urgency_level.toLowerCase()}`}>
-                          {task.urgency_level}
+                          {URGENCY_LABELS[task.urgency_level] || task.urgency_level}
                         </span>
                       )}
                       {st && (

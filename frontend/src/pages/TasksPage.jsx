@@ -6,10 +6,33 @@ import { useAuth } from '../context/AuthContext';
 const STATUS_LABELS = {
   NOT_STARTED: 'Не начато',
   IN_PROGRESS: 'В работе',
-  SUBMITTED: 'Сдано на проверку',
+  SUBMITTED: 'На проверке',
   VERIFIED: 'Зачтено',
   REJECTED: 'На доработку',
   EXPIRED: 'Просрочено',
+};
+
+const URGENCY_LABELS = {
+  CRITICAL: 'Срочно',
+  HIGH: 'Скоро',
+  NORMAL: 'В запасе',
+  LOW: 'Спокойно',
+};
+
+const WORK_TYPE_LABELS = {
+  LAB: 'Лабораторная',
+  PRACTICE: 'Практическая',
+  COURSEWORK: 'Курсовая',
+  TEST: 'Тест',
+  EXAM: 'Экзамен',
+  ESSAY: 'Реферат',
+  OTHER: 'Работа',
+};
+
+const DIST_MODE_LABELS = {
+  BY_ROSTER: 'по списку',
+  RANDOM: 'случайно',
+  MANUAL: 'вручную',
 };
 
 export function TasksListPage() {
@@ -80,8 +103,8 @@ export function TasksListPage() {
     <section className="card">
       <div className="section-head">
         <div>
-          <h2>Все задания семестра</h2>
-          <p className="muted">Каскадный приоритет дедлайнов и двухэтапная сдача работ.</p>
+          <h2>Задания</h2>
+          <p className="muted">Ваши лабораторные, практические и курсовые работы.</p>
         </div>
         <div className="inline-controls">
           <div className="tabs" style={{ marginBottom: 0 }}>
@@ -194,7 +217,7 @@ export function TasksListPage() {
                           <span className="pill">{task.subject_short_name}</span>
                           {task.urgency_level && (
                             <span className={`badge urgency-${task.urgency_level.toLowerCase()}`}>
-                              {task.urgency_level}
+                              {URGENCY_LABELS[task.urgency_level] || task.urgency_level}
                             </span>
                           )}
                         </div>
@@ -234,7 +257,7 @@ export function TasksListPage() {
                 <div className="task-row-badges">
                   {task.urgency_level && (
                     <span className={`badge urgency-${task.urgency_level.toLowerCase()}`}>
-                      {task.urgency_level}
+                      {URGENCY_LABELS[task.urgency_level] || task.urgency_level}
                     </span>
                   )}
                   {st && (
@@ -293,9 +316,7 @@ export function TaskDetailPage() {
     setError('');
     try {
       const uploaded = await api.uploadFile({ file, taskId: id, asSubmission });
-      setMessage(
-        `Файл «${uploaded.original_filename}» проверен (${uploaded.antivirus_status}) и загружен!`,
-      );
+      setMessage(`Файл «${uploaded.original_filename}» загружен.`);
       await loadDetail();
     } catch (err) {
       setError(err.message);
@@ -359,7 +380,7 @@ export function TaskDetailPage() {
     setError('');
     try {
       await api.submitTask(id, submissionUrl);
-      setMessage('Этап 1 выполнен: работа отправлена на проверку старосте!');
+      setMessage('Работа отправлена на проверку старосте.');
       await loadDetail();
     } catch (err) {
       setError(err.message);
@@ -378,8 +399,8 @@ export function TaskDetailPage() {
       });
       setMessage(
         decision === 'VERIFIED'
-          ? 'Этап 2 выполнен: статус «Зачтено» подтверждён!'
-          : 'Работа возвращена студенту на доработку',
+          ? 'Работа отмечена как «Зачтено».'
+          : 'Работа возвращена студенту на доработку.',
       );
       await loadDetail();
     } catch (err) {
@@ -399,10 +420,10 @@ export function TaskDetailPage() {
           <div>
             <div className="ann-badges">
               <span className="pill">{task.subject_short_name}</span>
-              <span className="badge">{task.work_type}</span>
+              <span className="badge">{WORK_TYPE_LABELS[task.work_type] || task.work_type}</span>
               {task.urgency_level && (
                 <span className={`badge urgency-${task.urgency_level.toLowerCase()}`}>
-                  {task.urgency_level}
+                  {URGENCY_LABELS[task.urgency_level] || task.urgency_level}
                 </span>
               )}
             </div>
@@ -415,9 +436,9 @@ export function TaskDetailPage() {
 
         {task.description && <p>{task.description}</p>}
         <p className="muted">
-          Действующий дедлайн:{' '}
+          Срок сдачи:{' '}
           <strong>{new Date(task.effective_deadline || task.common_deadline).toLocaleString('ru-RU')}</strong>{' '}
-          • Вариантов: {task.variants_count} ({task.variant_distribution_mode})
+          • Вариантов: {task.variants_count} ({DIST_MODE_LABELS[task.variant_distribution_mode] || task.variant_distribution_mode})
           {task.max_score != null && ` • Макс. балл: ${task.max_score}`}
         </p>
 
@@ -426,10 +447,10 @@ export function TaskDetailPage() {
 
         <div className="create-box">
           <div className="section-head" style={{ marginBottom: '0.5rem' }}>
-            <h3>Методические материалы и файлы (до 50 МБ, проверка архивов)</h3>
+            <h3>Материалы к заданию</h3>
             {isStarosta && (
               <label className="btn small secondary" style={{ cursor: 'pointer' }}>
-                {uploading ? 'Проверка...' : '+ Загрузить методичку'}
+                {uploading ? 'Загрузка...' : '+ Добавить файл'}
                 <input
                   type="file"
                   hidden
@@ -440,7 +461,7 @@ export function TaskDetailPage() {
             )}
           </div>
           {files.filter((f) => !f.student_task_id).length === 0 ? (
-            <p className="muted">Методических файлов пока нет.</p>
+            <p className="muted">Файлов к заданию пока нет.</p>
           ) : (
             <div className="list-stack">
               {files
@@ -451,13 +472,7 @@ export function TaskDetailPage() {
                       <strong>{f.original_filename}</strong>
                       <div className="task-row-meta">
                         <span>{(f.size_bytes / 1024).toFixed(1)} КБ</span>
-                        <span>• Антивирус: {f.antivirus_status}</span>
-                        {f.is_archive && (
-                          <span>
-                            • Архив (вложенность: {f.archive_nesting_level}, распаковано:{' '}
-                            {((f.unpacked_size_bytes || 0) / 1024).toFixed(1)} КБ)
-                          </span>
-                        )}
+                        {f.is_archive && <span>• Архив</span>}
                       </div>
                     </div>
                     <div className="inline-controls">
@@ -487,10 +502,10 @@ export function TaskDetailPage() {
         {my && (
           <div className="create-box">
             <div className="section-head" style={{ marginBottom: '0.5rem' }}>
-              <h3>Двухэтапная сдача работы</h3>
+              <h3>Сдача работы</h3>
               {my.status !== 'VERIFIED' && (
                 <label className="btn small secondary" style={{ cursor: 'pointer' }}>
-                  {uploading ? 'Проверка...' : '📎 Прикрепить файл отчёта'}
+                  {uploading ? 'Загрузка...' : 'Прикрепить файл'}
                   <input
                     type="file"
                     hidden
@@ -507,8 +522,7 @@ export function TaskDetailPage() {
                   .map((f) => (
                     <div key={f.id} className="task-row-card">
                       <div>
-                        <strong>{f.original_filename}</strong>{' '}
-                        <span className="badge status-verified">✓ {f.antivirus_status}</span>
+                        <strong>{f.original_filename}</strong>
                       </div>
                       <div className="inline-controls">
                         <button

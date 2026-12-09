@@ -47,12 +47,12 @@ export function LoginPage() {
 
   return (
     <section className="card auth-card">
-      <h2>Вход в Study Pulse</h2>
-      <p className="muted">Авторизация по e-mail и паролю (JWT + защита от перебора).</p>
+      <h2>Вход в StudyPulse</h2>
+      <p className="muted">Войдите в свой аккаунт, чтобы видеть расписание и задания.</p>
       {error && <div className="alert error">{error}</div>}
       <form onSubmit={handleSubmit} className="form-stack">
         <label>
-          E-mail
+          Электронная почта
           <input
             type="email"
             required
@@ -68,12 +68,12 @@ export function LoginPage() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
+            placeholder="Введите пароль"
           />
         </label>
         {captcha && (
           <label>
-            CAPTCHA: <strong>{captcha.question}</strong>
+            Проверка: <strong>{captcha.question}</strong>
             <input
               type="text"
               required
@@ -148,21 +148,21 @@ export function RegisterPage() {
 
   return (
     <section className="card auth-card">
-      <h2>Регистрация в Study Pulse</h2>
+      <h2>Регистрация</h2>
       <div className="tabs">
         <button
           type="button"
           className={`tab-btn ${mode === 'starosta' ? 'active' : ''}`}
           onClick={() => setMode('starosta')}
         >
-          Староста (новая группа)
+          Новая группа (Староста)
         </button>
         <button
           type="button"
           className={`tab-btn ${mode === 'student' ? 'active' : ''}`}
           onClick={() => setMode('student')}
         >
-          Студент (по инвайт-коду)
+          По коду группы (Студент)
         </button>
       </div>
 
@@ -198,7 +198,7 @@ export function RegisterPage() {
           />
         </label>
         <label>
-          E-mail
+          Электронная почта
           <input
             type="email"
             required
@@ -208,13 +208,15 @@ export function RegisterPage() {
           />
         </label>
         <label>
-          Пароль (мин. 8 символов, буквы и цифры)
+          Пароль
           <input
             type="password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            placeholder="Не менее 8 символов"
           />
+          <span className="field-hint">Используйте буквы и цифры</span>
         </label>
 
         {mode === 'starosta' && (
@@ -265,7 +267,7 @@ export function RegisterPage() {
             checked={pdnConsent}
             onChange={(e) => setPdnConsent(e.target.checked)}
           />
-          <span>Даю согласие на обработку ПДн (Закон РБ № 99-З)</span>
+          <span>Согласен на обработку персональных данных</span>
         </label>
 
         <button type="submit" className="btn primary">

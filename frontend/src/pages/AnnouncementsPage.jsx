@@ -93,10 +93,8 @@ export default function AnnouncementsPage() {
       <section className="card">
         <div className="section-head">
           <div>
-            <h2>Объявления старосты</h2>
-            <p className="muted">
-              Организационные и предметные объявления с закреплением и контролем ознакомления.
-            </p>
+            <h2>Объявления</h2>
+            <p className="muted">Новости и важные сообщения от старосты группы.</p>
           </div>
           <div className="tabs">
             <button
