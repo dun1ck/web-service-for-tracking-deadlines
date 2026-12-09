@@ -51,3 +51,5 @@ htmlcov/
 # Local file storage uploads
 storage_uploads/
 backend/storage_uploads/
+
+*.db

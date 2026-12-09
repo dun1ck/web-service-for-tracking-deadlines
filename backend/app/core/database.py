@@ -16,15 +16,31 @@ def _compile_inet_sqlite(type_, compiler, **kw):
 
 
 def _get_engine():
-    # Если запуск под SQLite или мок-тестами
     url = settings.DATABASE_URL
     if "sqlite" in url:
-        return create_engine(url, pool_pre_ping=True, future=True)
+        return create_engine(
+            url,
+            connect_args={"check_same_thread": False},
+            pool_pre_ping=True,
+            future=True,
+        )
     try:
-        return create_engine(url, pool_pre_ping=True, future=True)
+        eng = create_engine(
+            url,
+            pool_pre_ping=True,
+            connect_args={"connect_timeout": 2},
+            future=True,
+        )
+        with eng.connect():
+            pass
+        return eng
     except Exception:
-        # Для локальных запусков без установленного psycopg2 создаем dummy engine
-        return create_engine("sqlite:///:memory:", future=True)
+        # Локальный fallback на SQLite, если PostgreSQL не запущен в dev-режиме
+        return create_engine(
+            "sqlite:///./study_pulse_local.db",
+            connect_args={"check_same_thread": False},
+            future=True,
+        )
 
 
 engine = _get_engine()

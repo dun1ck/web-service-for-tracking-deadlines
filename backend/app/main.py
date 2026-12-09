@@ -1,10 +1,21 @@
 """Точка входа серверного приложения FastAPI со встроенной документацией Swagger / OpenAPI."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.core.config import settings
+from app.core.database import Base, engine
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # В локальном SQLite-режиме (без Docker/PostgreSQL) автоматически создаём таблицы
+    if engine.dialect.name == "sqlite":
+        Base.metadata.create_all(bind=engine)
+    yield
 
 OPENAPI_TAGS = [
     {
@@ -31,6 +42,7 @@ OPENAPI_TAGS = [
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
+    lifespan=lifespan,
     description=(
         "REST API сервер для учёта учебных заданий, каскадного контроля дедлайнов "
         "(Персональный > Подгруппа > Общий), распределения вариантов и верификации сдачи работ старостой."
