@@ -184,4 +184,61 @@ export const api = {
     URL.revokeObjectURL(url);
   },
   deleteFile: (fileId) => apiRequest(`/files/${fileId}`, { method: 'DELETE' }),
+
+  // Task Error Reports (п. 4.2.7 ТЗ)
+  createTaskErrorReport: (taskId, message) =>
+    apiRequest(`/tasks/${taskId}/error-reports`, { method: 'POST', body: { message } }),
+  getTaskErrorReports: (statusFilter) =>
+    apiRequest(`/tasks/error-reports${statusFilter ? `?status=${statusFilter}` : ''}`),
+  resolveTaskErrorReport: (reportId, resolutionComment) =>
+    apiRequest(`/tasks/error-reports/${reportId}/resolve`, {
+      method: 'POST',
+      body: { resolution_comment: resolutionComment || null },
+    }),
+
+  // Calendar N(d) & .ics export
+  getCalendar: (startDate, endDate) => {
+    const qs = new URLSearchParams();
+    if (startDate) qs.set('start_date', startDate);
+    if (endDate) qs.set('end_date', endDate);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest(`/calendar${suffix}`);
+  },
+  downloadIcs: async () => {
+    const headers = {};
+    const token = getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const resp = await fetch(`${API_BASE}/calendar/export.ics`, { headers });
+    if (!resp.ok) throw new Error('Не удалось экспортировать календарь .ics');
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'study_pulse_deadlines.ics';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+
+  // Analytics Matrix & XLSX/CSV export
+  getGroupMatrix: (subjectId) =>
+    apiRequest(`/analytics/matrix${subjectId ? `?subject_id=${subjectId}` : ''}`),
+  downloadMatrixExport: async (format, subjectId) => {
+    const headers = {};
+    const token = getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const qs = subjectId ? `?subject_id=${subjectId}` : '';
+    const resp = await fetch(`${API_BASE}/analytics/export.${format}${qs}`, { headers });
+    if (!resp.ok) throw new Error(`Не удалось выгрузить ведомость (${format.toUpperCase()})`);
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `study_pulse_matrix.${format}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };

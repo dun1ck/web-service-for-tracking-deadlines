@@ -13,6 +13,7 @@ from app.services.notifications import (
     get_notifications_feed,
     mark_all_notifications_read,
     mark_notification_read,
+    sync_deadline_reminders,
 )
 
 router = APIRouter(prefix="/notifications", tags=["Объявления и Уведомления"])
@@ -29,6 +30,7 @@ def list_my_notifications(
     user: User = Depends(get_active_member),
     db: Session = Depends(get_db),
 ) -> NotificationFeedOut:
+    sync_deadline_reminders(db, user)
     return get_notifications_feed(db, user.id, unread_only=unread_only, limit=limit)
 
 

@@ -632,3 +632,128 @@ textarea {
   color: #94a3b8;
   margin-top: 0.3rem;
 }
+
+/* Calendar Grid & High Load N(d) >= 3 */
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.calendar-weekday {
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #64748b;
+  padding: 0.35rem 0;
+}
+
+.calendar-cell {
+  min-height: 98px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.4rem;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.calendar-cell.empty {
+  background: #f8fafc;
+  border-style: dashed;
+}
+
+.calendar-cell.high-load {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.calendar-day-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.calendar-day-num {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.calendar-events {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.cal-event {
+  display: block;
+  font-size: 0.74rem;
+  padding: 0.2rem 0.35rem;
+  border-radius: 5px;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+}
+
+.cal-event.urgency-critical {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.cal-event.urgency-high {
+  background: #fef9c3;
+  color: #854d0e;
+  border-color: #fde68a;
+}
+
+/* Kanban Board */
+.kanban-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.kanban-col {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.65rem;
+  min-height: 220px;
+}
+
+.kanban-col-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.65rem;
+  font-size: 0.9rem;
+}
+
+.kanban-card {
+  display: block;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.65rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.kanban-card:hover {
+  border-color: #93c5fd;
+}
+
+.kanban-card-title {
+  font-weight: 600;
+  font-size: 0.88rem;
+  margin-top: 0.35rem;
+}

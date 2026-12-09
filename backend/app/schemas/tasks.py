@@ -168,3 +168,26 @@ class RedistributeVariantsRequest(BaseModel):
     distribution_mode: str | None = None
     variants_count: int | None = Field(default=None, ge=1, le=100)
     force_override_locked: bool = Field(default=False, description="Принудительно перезаписать даже зафиксированные варианты (для несданных работ)")
+
+
+class TaskErrorReportCreate(BaseModel):
+    message: str = Field(..., min_length=5, max_length=2000, description="Описание ошибки или неточности в задании")
+
+
+class TaskErrorReportResolve(BaseModel):
+    resolution_comment: str | None = Field(default=None, max_length=500, description="Комментарий старосты о решении")
+
+
+class TaskErrorReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    task_id: uuid.UUID
+    task_title: str | None = None
+    reporter_id: uuid.UUID
+    reporter_name: str | None = None
+    message: str
+    status: str
+    resolution_comment: str | None = None
+    created_at: datetime
+    resolved_at: datetime | None = None

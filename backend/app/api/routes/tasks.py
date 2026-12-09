@@ -27,20 +27,26 @@ from app.schemas.tasks import (
     SubgroupDeadlineSet,
     TaskCreate,
     TaskDetailOut,
+    TaskErrorReportCreate,
+    TaskErrorReportOut,
+    TaskErrorReportResolve,
     TaskOut,
     TaskUpdate,
 )
 from app.services.tasks import (
     create_task,
+    create_task_error_report,
     delete_task,
     distribute_variants_for_task,
     get_task_detail,
     get_task_or_404,
     list_pending_verifications,
+    list_task_error_reports,
     list_tasks,
     reassign_student_variant,
     remove_personal_deadline,
     remove_subgroup_deadline,
+    resolve_task_error_report,
     set_personal_deadline,
     set_subgroup_deadline,
     submit_student_task,
@@ -104,6 +110,33 @@ def get_pending_verifications_endpoint(
     db: Session = Depends(get_db),
 ) -> list[PendingVerificationItem]:
     return list_pending_verifications(db, starosta)
+
+
+@router.get(
+    "/error-reports",
+    response_model=list[TaskErrorReportOut],
+    summary="Список сообщений об ошибках в заданиях (только староста, п. 4.2.7 ТЗ)",
+)
+def get_error_reports_endpoint(
+    status_filter: str | None = Query(default=None, alias="status", description="OPEN / RESOLVED"),
+    starosta: User = Depends(require_starosta),
+    db: Session = Depends(get_db),
+) -> list[TaskErrorReportOut]:
+    return list_task_error_reports(db, starosta, status_filter=status_filter)
+
+
+@router.post(
+    "/error-reports/{report_id}/resolve",
+    response_model=TaskErrorReportOut,
+    summary="Закрыть сообщение об ошибке в задании (только староста)",
+)
+def resolve_error_report_endpoint(
+    report_id: uuid.UUID,
+    payload: TaskErrorReportResolve,
+    starosta: User = Depends(require_starosta),
+    db: Session = Depends(get_db),
+) -> TaskErrorReportOut:
+    return resolve_task_error_report(db, report_id, starosta, payload.resolution_comment)
 
 
 @router.get(
@@ -337,6 +370,21 @@ def distribute_variants_endpoint(
         "distribution_mode": task.variant_distribution_mode,
         "variants_count": task.variants_count,
     }
+
+
+@router.post(
+    "/{task_id}/error-reports",
+    response_model=TaskErrorReportOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Сообщить об ошибке в задании (п. 4.2.7 ТЗ)",
+)
+def create_error_report_endpoint(
+    task_id: uuid.UUID,
+    payload: TaskErrorReportCreate,
+    user: User = Depends(get_active_member),
+    db: Session = Depends(get_db),
+) -> TaskErrorReportOut:
+    return create_task_error_report(db, task_id, user, payload.message)
 
 
 @router.post(

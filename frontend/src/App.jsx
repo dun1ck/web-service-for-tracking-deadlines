@@ -3,6 +3,7 @@ import NotificationBell from './components/NotificationBell';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AnnouncementsPage from './pages/AnnouncementsPage';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
+import CalendarPage from './pages/CalendarPage';
 import DashboardPage from './pages/DashboardPage';
 import SubjectsPage from './pages/SubjectsPage';
 import { TaskDetailPage, TasksListPage } from './pages/TasksPage';
@@ -81,6 +82,7 @@ function AppShell() {
             <NavLink to="/" end>
               Дашборд
             </NavLink>
+            <NavLink to="/calendar">Календарь N(d)</NavLink>
             <NavLink to="/subjects">Предметы</NavLink>
             <NavLink to="/tasks">Все задания</NavLink>
             <NavLink to="/announcements">Объявления</NavLink>
@@ -116,6 +118,14 @@ function AppShell() {
             element={
               <ProtectedRoute>
                 <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/calendar"
+            element={
+              <ProtectedRoute>
+                <CalendarPage />
               </ProtectedRoute>
             }
           />

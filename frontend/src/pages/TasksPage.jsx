@@ -21,6 +21,7 @@ export function TasksListPage() {
   const [tasks, setTasks] = useState([]);
   const [subjects, setSubjects] = useState([]);
   const [filterSubject, setFilterSubject] = useState(initialSubject);
+  const [viewMode, setViewMode] = useState('list'); // list | kanban
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -82,14 +83,32 @@ export function TasksListPage() {
           <h2>Все задания семестра</h2>
           <p className="muted">Каскадный приоритет дедлайнов и двухэтапная сдача работ.</p>
         </div>
-        <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
-          <option value="">Все дисциплины</option>
-          {subjects.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.short_name} — {s.name}
-            </option>
-          ))}
-        </select>
+        <div className="inline-controls">
+          <div className="tabs" style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              className={`tab-btn ${viewMode === 'list' ? 'active' : ''}`}
+              onClick={() => setViewMode('list')}
+            >
+              Список
+            </button>
+            <button
+              type="button"
+              className={`tab-btn ${viewMode === 'kanban' ? 'active' : ''}`}
+              onClick={() => setViewMode('kanban')}
+            >
+              Канбан
+            </button>
+          </div>
+          <select value={filterSubject} onChange={(e) => setFilterSubject(e.target.value)}>
+            <option value="">Все дисциплины</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.short_name} — {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {error && <div className="alert error">{error}</div>}
@@ -150,6 +169,50 @@ export function TasksListPage() {
         <p className="muted">Загрузка заданий...</p>
       ) : tasks.length === 0 ? (
         <p className="muted">Заданий пока нет.</p>
+      ) : viewMode === 'kanban' ? (
+        <div className="kanban-board">
+          {[
+            ['NOT_STARTED', 'Не начато'],
+            ['IN_PROGRESS', 'В работе'],
+            ['SUBMITTED', 'На проверке'],
+            ['VERIFIED', 'Зачтено'],
+            ['REJECTED', 'На доработку'],
+          ].map(([colStatus, colTitle]) => {
+            const colTasks = tasks.filter((t) => (t.my_task?.status || 'NOT_STARTED') === colStatus);
+            return (
+              <div key={colStatus} className="kanban-col">
+                <div className="kanban-col-head">
+                  <strong>{colTitle}</strong>
+                  <span className="badge">{colTasks.length}</span>
+                </div>
+                <div className="list-stack">
+                  {colTasks.map((task) => {
+                    const dl = task.effective_deadline || task.common_deadline;
+                    return (
+                      <Link key={task.id} to={`/tasks/${task.id}`} className="kanban-card">
+                        <div className="ann-badges">
+                          <span className="pill">{task.subject_short_name}</span>
+                          {task.urgency_level && (
+                            <span className={`badge urgency-${task.urgency_level.toLowerCase()}`}>
+                              {task.urgency_level}
+                            </span>
+                          )}
+                        </div>
+                        <div className="kanban-card-title">{task.title}</div>
+                        <div className="task-row-meta">
+                          <span>{new Date(dl).toLocaleDateString('ru-RU')}</span>
+                          {task.my_task?.variant_number && (
+                            <span>• Вар. №{task.my_task.variant_number}</span>
+                          )}
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="list-stack">
           {tasks.map((task) => {
@@ -200,6 +263,8 @@ export function TaskDetailPage() {
   const [submissionUrl, setSubmissionUrl] = useState('');
   const [scores, setScores] = useState({});
   const [comments, setComments] = useState({});
+  const [showErrorForm, setShowErrorForm] = useState(false);
+  const [errorReportText, setErrorReportText] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -253,6 +318,20 @@ export function TaskDetailPage() {
       await api.deleteFile(fileId);
       setMessage('Файл удалён');
       await loadDetail();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleSendErrorReport = async (e) => {
+    e.preventDefault();
+    setMessage('');
+    setError('');
+    try {
+      await api.createTaskErrorReport(id, errorReportText);
+      setErrorReportText('');
+      setShowErrorForm(false);
+      setMessage('Сообщение об ошибке отправлено старосте!');
     } catch (err) {
       setError(err.message);
     }
@@ -501,6 +580,33 @@ export function TaskDetailPage() {
             )}
           </div>
         )}
+
+        <div style={{ marginTop: '0.75rem' }}>
+          <button
+            type="button"
+            className="btn small secondary"
+            onClick={() => setShowErrorForm((v) => !v)}
+          >
+            {showErrorForm ? 'Скрыть форму' : '⚠ Сообщить об ошибке в задании'}
+          </button>
+          {showErrorForm && (
+            <form onSubmit={handleSendErrorReport} className="create-box" style={{ marginTop: '0.6rem' }}>
+              <div className="form-stack">
+                <textarea
+                  required
+                  minLength={5}
+                  rows={2}
+                  value={errorReportText}
+                  onChange={(e) => setErrorReportText(e.target.value)}
+                  placeholder="Опишите опечатку в условии, неверный дедлайн или битую ссылку..."
+                />
+                <button type="submit" className="btn small primary" style={{ alignSelf: 'flex-start' }}>
+                  Отправить старосте
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       </section>
 
       {isStarosta && task.student_tasks && (

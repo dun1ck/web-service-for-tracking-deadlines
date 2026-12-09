@@ -16,7 +16,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.timeutils import as_aware, utcnow
-from app.models import StudentTask, Subgroup, SubgroupTaskDeadline, Subject, Task, User
+from app.models import (
+    StudentTask,
+    Subgroup,
+    SubgroupTaskDeadline,
+    Subject,
+    Task,
+    TaskErrorReport,
+    User,
+)
 from app.schemas.tasks import (
     DISTRIBUTION_MODES,
     TASK_STATUSES,
@@ -26,6 +34,7 @@ from app.schemas.tasks import (
     SubgroupDeadlineOut,
     TaskCreate,
     TaskDetailOut,
+    TaskErrorReportOut,
     TaskOut,
     TaskUpdate,
 )
@@ -1079,3 +1088,136 @@ def reassign_student_variant(
     db.commit()
     db.refresh(st)
     return st
+
+
+# =============================================================================
+# 7. СООБЩЕНИЯ ОБ ОШИБКАХ В ЗАДАНИИ (п. 4.2.7 ТЗ)
+# =============================================================================
+
+def create_task_error_report(
+    db: Session,
+    task_id: uuid.UUID,
+    reporter: User,
+    message: str,
+) -> TaskErrorReportOut:
+    """Студент сообщает об ошибке/опечатке в задании. Старосте уходит уведомление."""
+    task = get_task_or_404(db, task_id, reporter.group_id)
+    report = TaskErrorReport(
+        task_id=task.id,
+        reporter_id=reporter.id,
+        message=message.strip(),
+        status="OPEN",
+    )
+    db.add(report)
+    db.flush()
+
+    starostas = list(
+        db.scalars(
+            select(User).where(
+                User.group_id == reporter.group_id,
+                User.role == "STAROSTA",
+                User.membership_status == "ACTIVE",
+            )
+        ).all()
+    )
+    for starosta in starostas:
+        if starosta.id != reporter.id:
+            create_notification(
+                db,
+                recipient_id=starosta.id,
+                notification_type="TASK_ERROR_REPORT",
+                title=f"Сообщение об ошибке: {task.title}",
+                body=f"{reporter.full_name}: {report.message[:160]}",
+                related_task_id=task.id,
+            )
+
+    write_audit(
+        db,
+        action="TASK_ERROR_REPORTED",
+        entity_type="task_error_report",
+        entity_id=report.id,
+        actor_id=reporter.id,
+        group_id=reporter.group_id,
+        new_values={"task_id": str(task.id), "message": report.message[:200]},
+    )
+    db.commit()
+    db.refresh(report)
+
+    out = TaskErrorReportOut.model_validate(report)
+    out.task_title = task.title
+    out.reporter_name = reporter.full_name
+    return out
+
+
+def list_task_error_reports(
+    db: Session,
+    starosta: User,
+    *,
+    status_filter: str | None = None,
+) -> list[TaskErrorReportOut]:
+    """Список сообщений об ошибках в заданиях группы для старосты."""
+    query = (
+        select(TaskErrorReport, Task.title, User.full_name)
+        .join(Task, TaskErrorReport.task_id == Task.id)
+        .join(Subject, Task.subject_id == Subject.id)
+        .join(User, TaskErrorReport.reporter_id == User.id)
+        .where(Subject.group_id == starosta.group_id)
+    )
+    if status_filter:
+        query = query.where(TaskErrorReport.status == status_filter.upper())
+    query = query.order_by(TaskErrorReport.created_at.desc())
+
+    rows = db.execute(query).all()
+    result: list[TaskErrorReportOut] = []
+    for rep, task_title, reporter_name in rows:
+        out = TaskErrorReportOut.model_validate(rep)
+        out.task_title = task_title
+        out.reporter_name = reporter_name
+        result.append(out)
+    return result
+
+
+def resolve_task_error_report(
+    db: Session,
+    report_id: uuid.UUID,
+    starosta: User,
+    resolution_comment: str | None = None,
+) -> TaskErrorReportOut:
+    """Староста помечает сообщение об ошибке решённым и уведомляет автора."""
+    rep = db.get(TaskErrorReport, report_id)
+    if rep is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "REPORT_NOT_FOUND", "Сообщение об ошибке не найдено")
+
+    task = get_task_or_404(db, rep.task_id, starosta.group_id)
+    rep.status = "RESOLVED"
+    rep.resolved_by = starosta.id
+    rep.resolution_comment = resolution_comment.strip() if resolution_comment else None
+    rep.resolved_at = utcnow()
+
+    if rep.reporter_id != starosta.id:
+        create_notification(
+            db,
+            recipient_id=rep.reporter_id,
+            notification_type="TASK_ERROR_RESOLVED",
+            title=f"Ошибка в задании исправлена: {task.title}",
+            body=rep.resolution_comment or "Староста рассмотрел ваше сообщение об ошибке.",
+            related_task_id=task.id,
+        )
+
+    write_audit(
+        db,
+        action="TASK_ERROR_RESOLVED",
+        entity_type="task_error_report",
+        entity_id=rep.id,
+        actor_id=starosta.id,
+        group_id=starosta.group_id,
+        new_values={"resolution_comment": rep.resolution_comment},
+    )
+    db.commit()
+    db.refresh(rep)
+
+    reporter = db.get(User, rep.reporter_id)
+    out = TaskErrorReportOut.model_validate(rep)
+    out.task_title = task.title
+    out.reporter_name = reporter.full_name if reporter else None
+    return out

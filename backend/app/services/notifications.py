@@ -126,3 +126,61 @@ def mark_all_notifications_read(db: Session, user_id: uuid.UUID) -> int:
     )
     db.commit()
     return res.rowcount or 0
+
+
+def sync_deadline_reminders(db: Session, user: User) -> int:
+    """Идемпотентно генерирует напоминания о дедлайнах за 3 дня, 24 часа и 2 часа (п. 4.10 ТЗ)."""
+    if user.group_id is None:
+        return 0
+
+    from app.services.tasks import list_tasks
+
+    tasks = list_tasks(db, current_user=user, is_archived=False)
+    now = utcnow()
+
+    # Уже существующие напоминания пользователя по (related_task_id, notification_type)
+    existing_pairs = set(
+        db.execute(
+            select(Notification.related_task_id, Notification.notification_type).where(
+                Notification.recipient_id == user.id,
+                Notification.notification_type.in_(("DEADLINE_2H", "DEADLINE_24H", "DEADLINE_3D")),
+            )
+        ).all()
+    )
+
+    created = 0
+    for t in tasks:
+        if t.my_task and t.my_task.status == "VERIFIED":
+            continue
+        dl = t.effective_deadline or t.common_deadline
+        hours_left = (dl - now).total_seconds() / 3600.0
+        if hours_left <= 0:
+            continue
+
+        if hours_left <= 2:
+            ntype, title = "DEADLINE_2H", f"Осталось менее 2 часов: {t.title}"
+            body = f"Срочно! Срок сдачи по предмету {t.subject_short_name or ''} истекает менее чем через 2 часа."
+        elif hours_left <= 24:
+            ntype, title = "DEADLINE_24H", f"Осталось менее 24 часов: {t.title}"
+            body = f"Горящий дедлайн по предмету {t.subject_short_name or ''}: до сдачи меньше суток."
+        elif hours_left <= 72:
+            ntype, title = "DEADLINE_3D", f"Напоминание (3 дня): {t.title}"
+            body = f"До сдачи работы по предмету {t.subject_short_name or ''} осталось менее 3 дней."
+        else:
+            continue
+
+        if (t.id, ntype) not in existing_pairs:
+            create_notification(
+                db,
+                recipient_id=user.id,
+                notification_type=ntype,
+                title=title,
+                body=body,
+                related_task_id=t.id,
+            )
+            existing_pairs.add((t.id, ntype))
+            created += 1
+
+    if created > 0:
+        db.commit()
+    return created
